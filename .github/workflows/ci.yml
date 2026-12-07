@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# One run per branch: a new push cancels the previous, still-running check.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- server
+  server:
+    name: Server (typecheck + e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Install workerd binaries
+        # wrangler downloads these on first use; doing it here keeps the
+        # failure (and its retry) out of the backgrounded dev server step.
+        run: npx wrangler --version
+
+      - name: Start wrangler dev
+        run: |
+          nohup npx wrangler dev --local --port 8787 > /tmp/wrangler.log 2>&1 &
+          echo $! > /tmp/wrangler.pid
+
+          # Wait for the health endpoint rather than sleeping a fixed time.
+          for i in $(seq 1 90); do
+            if curl -sf --max-time 2 http://localhost:8787/api/health > /dev/null; then
+              echo "dev server ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "::error::wrangler dev did not become ready"
+          tail -50 /tmp/wrangler.log
+          exit 1
+
+      - name: Apply schema
+        run: npx wrangler d1 execute devmon --local --file=./schema.sql
+
+      - name: End-to-end tests
+        run: node ../scripts/e2e.mjs http://localhost:8787
+
+      - name: Dump server log on failure
+        if: failure()
+        run: tail -100 /tmp/wrangler.log
+
+      - name: Stop dev server
+        if: always()
+        run: |
+          if [ -f /tmp/wrangler.pid ]; then
+            kill "$(cat /tmp/wrangler.pid)" 2>/dev/null || true
+          fi
+          pkill -f "wrangler dev" 2>/dev/null || true
+
+  # ---------------------------------------------------------------- client
+  client:
+    name: Client (swift build)
+    # The SwiftUI macros this project uses live in the full Xcode toolchain,
+    # so this must run on macOS rather than a Linux Swift container.
+    runs-on: macos-14
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: client-mac
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # SwiftUI's macros (`@State`, `@ObservedObject`) need the full Xcode
+      # toolchain; the Command Line Tools that a runner defaults to cannot
+      # resolve them. Select Xcode explicitly rather than assuming.
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep -i '^Xcode' || true
+          if [ -d /Applications/Xcode.app ]; then
+            sudo xcode-select -s /Applications/Xcode.app
+          fi
+          xcodebuild -version
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Build
+        run: swift build -c release
+
+      # The app is a menu bar item with no test targets; a release build is the
+      # meaningful check. Bundle assembly is exercised by build-app.sh, which
+      # needs a signing identity and so is left to the release workflow.

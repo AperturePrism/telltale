@@ -1,6 +1,6 @@
 # Telltale
 
-**A self-hosted presence page for your Mac.**
+**A self-hosted presence page for your Mac.** · [中文](README.zh-CN.md)
 
 Telltale shows what you're actually doing — the track playing, the site open in
 front of you, the command running in your terminal — on a page you host
