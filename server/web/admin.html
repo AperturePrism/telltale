@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>后台 · 设备状态</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚙️</text></svg>">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <div class="grain"></div>
+
+  <header class="topbar">
+    <div class="brand"><span class="dot" id="connDot"></span><span id="connText">离线</span></div>
+    <nav class="tabs">
+      <a href="/" class="tab">状态</a>
+      <a href="/admin.html" class="tab active">后台</a>
+    </nav>
+  </header>
+
+  <main class="shell">
+    <!-- login -->
+    <section class="card center-card" id="loginCard" hidden>
+      <h2>登录</h2>
+      <p class="muted">管理设备与配对码</p>
+      <form id="loginForm" class="form">
+        <label>用户名<input name="username" autocomplete="username" required></label>
+        <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary" type="submit">登录</button>
+        <p class="err" id="loginErr"></p>
+      </form>
+    </section>
+
+    <!-- setup -->
+    <section class="card center-card" id="setupCard" hidden>
+      <h2>初始化</h2>
+      <p class="muted">第一次部署，创建一个管理员账号。</p>
+      <form id="setupForm" class="form">
+        <label>用户名<input name="username" value="admin" autocomplete="username" required></label>
+        <label>密码<input name="password" type="password" minlength="8" autocomplete="new-password" required placeholder="至少 8 位"></label>
+        <label id="setupTokenRow" hidden>Setup Token<input name="setupToken" autocomplete="off"></label>
+        <button class="btn primary" type="submit">创建</button>
+        <p class="err" id="setupErr"></p>
+      </form>
+    </section>
+
+    <!-- dashboard -->
+    <div id="dash" hidden>
+      <section class="card">
+        <div class="card-head">
+          <h2>设备</h2>
+          <div class="row-gap">
+            <button class="btn ghost" id="refreshBtn" type="button">刷新</button>
+            <button class="btn primary" id="pairBtn" type="button">生成配对码</button>
+          </div>
+        </div>
+        <div id="adminDevices" class="device-list"><div class="empty">加载中…</div></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>推送通知</h2>
+            <span class="muted">设备上线 / 离线 / 低电量时推送到手机</span>
+          </div>
+          <button class="btn ghost" id="testNotifyBtn" type="button">发送测试</button>
+        </div>
+
+        <div class="notify-rules" id="notifyRules">
+          <div class="skeleton-row"></div>
+        </div>
+
+        <div class="notify-targets-head">
+          <h3>推送渠道</h3>
+          <div class="row-gap">
+            <select id="targetKind" class="mini-select">
+              <option value="bark">Bark (iOS)</option>
+              <option value="telegram">Telegram</option>
+              <option value="webhook">Webhook</option>
+            </select>
+            <button class="btn ghost" id="addTargetBtn" type="button">添加</button>
+          </div>
+        </div>
+        <div id="notifyTargets" class="notify-targets">
+          <div class="empty">还没有推送渠道</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <h2>数据归档</h2>
+            <span class="muted">每天自动归档到 R2，可单独下载</span>
+          </div>
+          <div class="row-gap">
+            <button class="btn ghost" id="archiveNowBtn" type="button">立即归档</button>
+          </div>
+        </div>
+        <div id="archiveList" class="archive-list">
+          <div class="empty">加载中…</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>修改密码</h2></div>
+        <form class="form" id="pwForm">
+          <label>当前密码<input name="currentPassword" type="password" autocomplete="current-password" required></label>
+          <label>新密码<input name="newPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="至少 8 位"></label>
+          <button class="btn primary" type="submit">更新密码</button>
+          <p class="err" id="pwErr"></p>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>会话</h2></div>
+        <div class="session-row">
+          <span class="muted" id="whoami">—</span>
+          <button class="btn ghost" id="logoutBtn" type="button">退出登录</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="targetDialog" class="dialog">
+    <h2 id="targetTitle">添加推送渠道</h2>
+    <p class="muted" id="targetHint"></p>
+    <form class="form" id="targetForm">
+      <input type="hidden" name="kind">
+      <div id="targetFields"></div>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" id="targetCancel">取消</button>
+        <button class="btn primary" type="submit">保存</button>
+      </div>
+      <p class="err" id="targetErr"></p>
+    </form>
+  </dialog>
+
+  <dialog id="pairDialog" class="dialog">
+    <h2>设备配对码</h2>
+    <p class="muted">在 Mac 客户端输入这个码完成配对，15 分钟内有效。</p>
+    <div class="pair-code" id="pairCode">········</div>
+    <div class="pair-meta muted" id="pairMeta"></div>
+    <div class="dialog-actions">
+      <button class="btn ghost" id="pairClose" type="button">关闭</button>
+    </div>
+  </dialog>
+
+  <dialog id="editDialog" class="dialog">
+    <h2>编辑设备</h2>
+    <form class="form" id="editForm">
+      <input type="hidden" name="id">
+      <label>显示名<input name="name" required maxlength="60"></label>
+      <label>图标
+        <select name="icon">
+          <option value="laptop_mac">Mac 笔记本</option>
+          <option value="desktop_windows">台式机</option>
+          <option value="smartphone">手机</option>
+          <option value="tablet_mac">平板</option>
+        </select>
+      </label>
+      <label class="checkbox"><input type="checkbox" name="hidden"> 在状态页隐藏</label>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" id="editCancel">取消</button>
+        <button class="btn primary" type="submit">保存</button>
+      </div>
+      <p class="err" id="editErr"></p>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

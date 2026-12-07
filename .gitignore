@@ -1,0 +1,24 @@
+# Node
+node_modules/
+
+# Wrangler
+.wrangler/
+.dev.vars
+
+# Build output
+dist/
+client-mac/.build/
+.build/
+client-mac/.swiftpm/
+
+# Local credentials — never commit these
+devmon-cf-token
+.devmon-cf-token
+*.token
+
+# macOS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
