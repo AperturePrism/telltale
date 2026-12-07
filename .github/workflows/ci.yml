@@ -6,10 +6,12 @@ on:
   pull_request:
   workflow_dispatch:
 
-# One run per branch: a new push cancels the previous, still-running check.
+# One run per branch. `cancel-in-progress` is deliberately off: macOS runners
+# queue for minutes, and cancelling a queued run made the client job vanish
+# before it ever got a machine.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -85,7 +87,7 @@ jobs:
     name: Client (swift build)
     # The SwiftUI macros this project uses live in the full Xcode toolchain,
     # so this must run on macOS rather than a Linux Swift container.
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 20
     defaults:
       run:
