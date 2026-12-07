@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "devmon",
+  "name": "telltale",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-07",
   "assets": {
@@ -11,8 +11,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "devmon",
-      "database_id": "f1f6d0db-9dd9-4f58-9cdf-84de15190aa9"
+      "database_name": "telltale",
+      "database_id": "REPLACE_WITH_YOUR_DATABASE_ID"
     }
   ],
   "r2_buckets": [

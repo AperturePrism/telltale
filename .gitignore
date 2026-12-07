@@ -22,3 +22,6 @@ devmon-cf-token
 # Editor
 .vscode/
 .idea/
+
+# The real config carries a database id; the example is the template.
+server/wrangler.jsonc

@@ -75,6 +75,9 @@ scripts/           部署、构建、安装、测试
 cd server
 npm install
 
+# 真实配置不入库，因为它带了数据库 ID
+cp wrangler.example.jsonc wrangler.jsonc
+
 # 建库
 npx wrangler d1 create telltale
 npx wrangler r2 bucket create telltale-archive
@@ -86,6 +89,8 @@ npx wrangler r2 bucket create telltale-archive
 npx wrangler d1 execute telltale --remote --file=./schema.sql
 npx wrangler deploy
 ```
+
+或者直接跑 `./scripts/deploy.sh`，它会做完上面所有事，并把 ID 自动写回配置。
 
 第一次访问 Worker 的域名会进入初始化页面，创建管理员账号。
 

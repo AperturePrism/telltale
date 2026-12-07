@@ -92,17 +92,23 @@ scripts/           deploy, build, install, tests
 cd server
 npm install
 
+# The real config is gitignored because it holds a live database id.
+cp wrangler.example.jsonc wrangler.jsonc
+
 # Create the databases
 npx wrangler d1 create telltale
 npx wrangler r2 bucket create telltale-archive
 ```
 
-Put the D1 `database_id` into `wrangler.jsonc`, then:
+Put the printed `database_id` into `wrangler.jsonc`, then:
 
 ```bash
 npx wrangler d1 execute telltale --remote --file=./schema.sql
 npx wrangler deploy
 ```
+
+Or run `./scripts/deploy.sh`, which does all of the above and writes the id
+back into the config for you.
 
 First visit to your worker's URL opens the setup screen for the admin account.
 

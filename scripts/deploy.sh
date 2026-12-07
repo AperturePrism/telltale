@@ -34,6 +34,17 @@ if [[ -z "${CLOUDFLARE_API_TOKEN:-}" && -f "$TOKEN_FILE" ]]; then
   echo "==> using token from $TOKEN_FILE"
 fi
 
+# The real config is gitignored; start from the template on a fresh clone.
+if [[ ! -f wrangler.jsonc ]]; then
+  if [[ -f wrangler.example.jsonc ]]; then
+    cp wrangler.example.jsonc wrangler.jsonc
+    echo "==> created wrangler.jsonc from the example"
+  else
+    echo "wrangler.jsonc missing and no example to copy" >&2
+    exit 1
+  fi
+fi
+
 echo "==> checking auth"
 AUTHED=0
 if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
