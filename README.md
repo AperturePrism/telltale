@@ -24,6 +24,9 @@ nothing to run.
 - **Online / away / offline** — derived from screen lock, idle time, and a
   heartbeat timeout, so a crashed machine never looks online.
 - **Battery, CPU, memory, disk, network** — sampled every 30s.
+- **System health** — load average, memory pressure, swap, thermal state, low
+  power mode, disk throughput and Wi-Fi signal. All public API; no SMC, no
+  extra permissions.
 - **Now playing** — track and artist from any player that reports to the OS,
   including NetEase Cloud Music, QQ Music, Apple Music and Spotify.
 - **Current page** — the *host* of the active browser tab, never the full URL.

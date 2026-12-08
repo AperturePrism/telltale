@@ -1132,3 +1132,29 @@ body {
 
 /* "暂无" inside the activity block: muted, but present. */
 .doing-value.none { color: var(--text-faint); }
+
+/* ---------- health chips ---------- */
+
+.health {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.health-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.health-k { color: var(--text-faint); font-size: 10.5px; }
+.health-v { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.health-chip[data-level="warm"] { border-color: color-mix(in srgb, var(--away) 45%, var(--border)); }
+.health-chip[data-level="warm"] .health-v { color: var(--away); }
+.health-chip[data-level="hot"] { border-color: color-mix(in srgb, #f0616d 50%, var(--border)); }
+.health-chip[data-level="hot"] .health-v { color: #f0616d; }

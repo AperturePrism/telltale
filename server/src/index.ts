@@ -124,6 +124,22 @@ async function computeStatus(env: Env, now: number) {
             at: m.ts,
           }
         : null,
+      health: t?.health_at
+        ? {
+            load1: t.load1,
+            load5: t.load5,
+            load15: t.load15,
+            memPressure: t.mem_pressure,
+            swapUsed: t.swap_used_bytes,
+            swapTotal: t.swap_total_bytes,
+            thermal: t.thermal,
+            lowPower: t.low_power === null ? null : Boolean(t.low_power),
+            diskRead: t.disk_read_bps,
+            diskWrite: t.disk_write_bps,
+            wifiRssi: t.wifi_rssi,
+            at: t.health_at,
+          }
+        : null,
       lastSeenAt: d.last_seen_at,
       lastOnlineAt: d.last_online_at,
     });
@@ -359,6 +375,20 @@ interface IngestBody {
   } | null;
   /** Client clock, so usage lands on the right local day. */
   clientDay?: string;
+  /** System health signals, sampled on the client. */
+  health?: {
+    load1?: number;
+    load5?: number;
+    load15?: number;
+    memPressure?: string;
+    swapUsed?: number;
+    swapTotal?: number;
+    thermal?: string;
+    lowPower?: boolean;
+    diskReadBps?: number;
+    diskWriteBps?: number;
+    wifiRssi?: number;
+  } | null;
   /** What the user is doing inside the frontmost app. */
   context?: {
     media?: { title?: string; artist?: string };
@@ -480,6 +510,26 @@ async function handleIngest(env: Env, req: Request): Promise<Response> {
     metrics: mirroredMetrics,
     now,
   });
+
+  // Only after the telemetry row exists: upsertHealth is an UPDATE, and an
+  // UPDATE that matches no row succeeds without writing anything.
+  if (body.health) {
+    const h = body.health;
+    await db.upsertHealth(env, device.id, {
+      load1: finiteOrNull(h.load1),
+      load5: finiteOrNull(h.load5),
+      load15: finiteOrNull(h.load15),
+      memPressure: h.memPressure?.slice(0, 16) ?? null,
+      swapUsedBytes: intOrNull(h.swapUsed),
+      swapTotalBytes: intOrNull(h.swapTotal),
+      thermal: h.thermal?.slice(0, 16) ?? null,
+      lowPower: typeof h.lowPower === 'boolean' ? (h.lowPower ? 1 : 0) : null,
+      diskReadBps: intOrNull(h.diskReadBps),
+      diskWriteBps: intOrNull(h.diskWriteBps),
+      wifiRssi: intOrNull(h.wifiRssi),
+      at: now,
+    });
+  }
 
   const changed = await db.recordState(env, device, next, now);
   // The snapshot cache must not outlive a state change, or a heartbeat that

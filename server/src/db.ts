@@ -201,6 +201,59 @@ export async function upsertTelemetry(
     .run();
 }
 
+/**
+ * Store the latest health sample.
+ *
+ * Deliberately a separate statement from `upsertTelemetry`: that one already
+ * has a long positional bind list and has shipped a column-shift bug once.
+ * Eleven columns updated here map one-to-one onto eleven binds, in the same
+ * order, which is easy to verify by eye.
+ */
+export async function upsertHealth(
+  env: Env,
+  deviceId: string,
+  h: {
+    load1: number | null;
+    load5: number | null;
+    load15: number | null;
+    memPressure: string | null;
+    swapUsedBytes: number | null;
+    swapTotalBytes: number | null;
+    thermal: string | null;
+    lowPower: number | null;
+    diskReadBps: number | null;
+    diskWriteBps: number | null;
+    wifiRssi: number | null;
+    at: number;
+  },
+): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE telemetry SET
+       load1 = ?, load5 = ?, load15 = ?,
+       mem_pressure = ?, swap_used_bytes = ?, swap_total_bytes = ?,
+       thermal = ?, low_power = ?,
+       disk_read_bps = ?, disk_write_bps = ?, wifi_rssi = ?,
+       health_at = ?
+     WHERE device_id = ?`,
+  )
+    .bind(
+      h.load1,
+      h.load5,
+      h.load15,
+      h.memPressure,
+      h.swapUsedBytes,
+      h.swapTotalBytes,
+      h.thermal,
+      h.lowPower,
+      h.diskReadBps,
+      h.diskWriteBps,
+      h.wifiRssi,
+      h.at,
+      deviceId,
+    )
+    .run();
+}
+
 // ---------------------------------------------------------------- segments
 
 /**

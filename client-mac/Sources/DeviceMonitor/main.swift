@@ -53,16 +53,13 @@ func cliPair() async {
 }
 
 func cliOnce() async {
-    FileHandle.standardError.write(Data("cliOnce: start\n".utf8))
     guard let cfg = ConfigStore().load(), let url = URL(string: cfg.serverURL) else {
         FileHandle.standardError.write(Data("not paired\n".utf8))
         exit(2)
     }
-    FileHandle.standardError.write(Data("cliOnce: cfg ok \(cfg.serverURL)\n".utf8))
     let key = Keychain.loadOrCreateKey()
     let client = APIClient(baseURL: url, key: key, deviceId: cfg.deviceId)
     var snap = Activity.snapshot()
-    FileHandle.standardError.write(Data("cliOnce: snapshot ok\n".utf8))
     // Optional override, e.g. `--once offline`, so the reported state can be
     // driven from a test without actually locking the screen.
     if let i = args.firstIndex(of: "--once"), i + 1 < args.count,
@@ -71,9 +68,7 @@ func cliOnce() async {
         snap.using = args[i + 1] == "online"
     }
     do {
-        FileHandle.standardError.write(Data("cliOnce: sending\n".utf8))
         let (code, data) = try await client.send("/api/ingest", body: snap.json)
-        FileHandle.standardError.write(Data("cliOnce: got \(code)\n".utf8))
         print("HTTP \(code) \(String(data: data, encoding: .utf8) ?? "")")
         fflush(stdout)
         exit(code == 200 ? 0 : 1)
@@ -96,11 +91,20 @@ func cliStatus() {
 
 if args.contains("--probe") {
     let snap = Activity.snapshot()
+    // Two samples are needed for the delta-based counters (disk throughput).
+    _ = MetricsSampler().sample(minInterval: 0)
+    _ = HealthSampler().sample(minInterval: 0)
+    let healthSampler = HealthSampler()
+    healthSampler.sample(minInterval: 0)
+    Thread.sleep(forTimeInterval: 1.2)
+    let health = healthSampler.sample(minInterval: 0)
+
     let obj: [String: Any] = [
         "snapshot": snap.json,
         "idleSeconds": Activity.idleSeconds(),
         "locked": Activity.screenLocked(),
         "displayAsleep": Activity.displayAsleep(),
+        "health": health?.json ?? [:],
     ]
     let data = try! JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys, .prettyPrinted])
     print(String(data: data, encoding: .utf8)!)

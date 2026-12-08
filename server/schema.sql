@@ -119,6 +119,19 @@ CREATE TABLE IF NOT EXISTS telemetry (
   net_rx_total_bytes   INTEGER,
   net_tx_total_bytes   INTEGER,
   metrics_at           INTEGER,
+  -- Health signals, written by a dedicated UPDATE (see upsertHealth).
+  load1                REAL,
+  load5                REAL,
+  load15               REAL,
+  mem_pressure         TEXT,
+  swap_used_bytes      INTEGER,
+  swap_total_bytes     INTEGER,
+  thermal              TEXT,
+  low_power            INTEGER,
+  disk_read_bps        INTEGER,
+  disk_write_bps       INTEGER,
+  wifi_rssi            INTEGER,
+  health_at            INTEGER,
   updated_at           INTEGER NOT NULL,
   FOREIGN KEY (device_id) REFERENCES devices(id) ON DELETE CASCADE
 );

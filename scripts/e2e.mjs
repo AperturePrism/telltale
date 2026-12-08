@@ -137,9 +137,22 @@ async function main() {
     netRxTotalBytes: 111111,
     netTxTotalBytes: 222222,
   };
+  const health = {
+    load1: 1.25,
+    load5: 2.5,
+    load15: 3.75,
+    memPressure: 'warning',
+    swapUsed: 1048576,
+    swapTotal: 2097152,
+    thermal: 'fair',
+    lowPower: true,
+    diskReadBps: 4096,
+    diskWriteBps: 8192,
+    wifiRssi: -61,
+  };
   r = await signedPost(
     '/api/ingest',
-    { state: 'online', battery: { level: 87, charging: true }, using: true, appName: 'Xcode', metrics },
+    { state: 'online', battery: { level: 87, charging: true }, using: true, appName: 'Xcode', metrics, health },
     keyPair,
     deviceId,
   );
@@ -183,6 +196,17 @@ async function main() {
   const wrong = Object.entries(expect).filter(([k, v]) => m[k] !== v);
   ok(wrong.length === 0, 'mirrored metrics match what was sent',
     wrong.map(([k, v]) => `${k}: want ${v}, got ${m[k]}`).join('; '));
+
+  const h = mine?.health ?? {};
+  const expectHealth = {
+    load1: 1.25, load5: 2.5, load15: 3.75,
+    memPressure: 'warning', swapUsed: 1048576, swapTotal: 2097152,
+    thermal: 'fair', lowPower: true,
+    diskRead: 4096, diskWrite: 8192, wifiRssi: -61,
+  };
+  const wrongHealth = Object.entries(expectHealth).filter(([k, v]) => h[k] !== v);
+  ok(wrongHealth.length === 0, 'health signals match what was sent',
+    wrongHealth.map(([k, v]) => `${k}: want ${v}, got ${h[k]}`).join('; '));
 
   r = await req('/api/status/history?range=7d');
   ok(r.status === 200 && r.body?.days?.length === 7, 'history has 7 days');

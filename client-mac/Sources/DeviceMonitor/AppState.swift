@@ -53,6 +53,8 @@ final class AppState: ObservableObject {
     @Published var lastSnapshot: Snapshot?
     /// Latest load sample, shown in the popover.
     @Published var lastMetrics: SystemMetrics?
+    /// Latest health sample, shown in the popover.
+    @Published var lastHealth: SystemHealth?
     /// Top foreground apps since the last flush, for the popover.
     @Published var recentApps: [(name: String, seconds: Double)] = []
     @Published var connection: ConnectionState = .unpaired
@@ -96,6 +98,7 @@ final class AppState: ObservableObject {
 
     private let usage = UsageTracker()
     private let metrics = MetricsSampler()
+    private let health = HealthSampler()
     private let context = ContextSampler()
 
     func start() {
@@ -359,6 +362,13 @@ final class AppState: ObservableObject {
                 body["metrics"] = m.json
                 lastMetrics = m
             }
+        }
+
+        // Health rides in its own object so a failure to read any one signal
+        // leaves the rest of the payload intact.
+        if let h = health.sample(), !h.isEmpty {
+            body["health"] = h.json
+            lastHealth = h
         }
         return body
     }

@@ -267,6 +267,7 @@ function deviceCard(d) {
     ${doing}
     ${m && m.cpu != null ? gaugeGrid(m) : ''}
     ${m ? hardwarePanel(m, d) : ''}
+    ${healthPanel(d)}
     ${m ? metricSpark(m, d.id) : ''}
   </div>`;
 }
@@ -344,6 +345,75 @@ function hardwarePanel(m, d) {
   return `<dl class="hw">${rows
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`)
     .join('')}</dl>`;
+}
+
+/**
+ * Health signals: load, memory pressure, swap, thermal, disk throughput,
+ * Wi-Fi. Rendered only when the client sent them, since older builds do not.
+ */
+function healthPanel(d) {
+  const h = d.health;
+  if (!h) return '';
+
+  const chips = [];
+
+  if (h.load1 != null) {
+    // Load is only meaningful relative to core count; colour it accordingly.
+    const cores = (d.metrics?.cpuCores) || 1;
+    const perCore = h.load1 / cores;
+    const level = perCore > 1.2 ? 'hot' : perCore > 0.7 ? 'warm' : 'cool';
+    chips.push({
+      label: '负载',
+      value: `${h.load1.toFixed(2)} / ${h.load5?.toFixed(2) ?? '—'} / ${h.load15?.toFixed(2) ?? '—'}`,
+      level,
+      title: `每核心 ${perCore.toFixed(2)}（${cores} 核）`,
+    });
+  }
+
+  if (h.memPressure) {
+    const zh = { normal: '正常', warning: '偏高', critical: '紧张' }[h.memPressure] ?? h.memPressure;
+    const level = h.memPressure === 'critical' ? 'hot' : h.memPressure === 'warning' ? 'warm' : 'cool';
+    chips.push({ label: '内存压力', value: zh, level });
+  }
+
+  if (h.swapTotal != null) {
+    const used = h.swapUsed ?? 0;
+    chips.push({
+      label: '交换',
+      value: h.swapTotal === 0 ? '未使用' : `${bytes(used)} / ${bytes(h.swapTotal)}`,
+      level: used > 2 * 1024 ** 3 ? 'warm' : 'cool',
+    });
+  }
+
+  if (h.thermal) {
+    const zh = { nominal: '正常', fair: '偏热', serious: '很热', critical: '过热' }[h.thermal] ?? h.thermal;
+    const level = h.thermal === 'nominal' ? 'cool' : h.thermal === 'fair' ? 'warm' : 'hot';
+    chips.push({ label: '温度', value: zh, level });
+  }
+
+  if (h.lowPower) chips.push({ label: '电源', value: '低电量模式', level: 'warm' });
+
+  if (h.diskRead != null || h.diskWrite != null) {
+    const parts = [];
+    if (h.diskRead != null) parts.push(`读 ${bytesPerSec(h.diskRead)}`);
+    if (h.diskWrite != null) parts.push(`写 ${bytesPerSec(h.diskWrite)}`);
+    chips.push({ label: '磁盘 I/O', value: parts.join(' · '), level: 'cool' });
+  }
+
+  if (h.wifiRssi != null) {
+    // -50 dBm strong, -80 weak. Anything below -75 is worth flagging.
+    const lvl = h.wifiRssi > -60 ? 'cool' : h.wifiRssi > -75 ? 'warm' : 'hot';
+    chips.push({ label: 'Wi-Fi', value: `${h.wifiRssi} dBm`, level: lvl });
+  }
+
+  if (!chips.length) return '';
+
+  return `<div class="health">${chips
+    .map((c) => `<span class="health-chip" data-level="${c.level}" title="${esc(c.title ?? '')}">
+      <span class="health-k">${c.label}</span>
+      <span class="health-v">${esc(c.value)}</span>
+    </span>`)
+    .join('')}</div>`;
 }
 
 /** Inline 1-hour CPU/memory line, drawn from /api/metrics on demand. */

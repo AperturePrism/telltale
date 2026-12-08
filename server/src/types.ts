@@ -35,6 +35,37 @@ export interface TelemetryRow {
   ctx_site: string | null;
   ctx_terminal: string | null;
   ctx_at: number | null;
+
+  // Mirrored metrics, so readers never scan the append-only `metrics` table.
+  cpu_pct: number | null;
+  mem_pct: number | null;
+  disk_pct: number | null;
+  net_rx_bps: number | null;
+  net_tx_bps: number | null;
+  uptime_sec: number | null;
+  cpu_cores: number | null;
+  mem_used_bytes: number | null;
+  mem_total_bytes: number | null;
+  disk_used_bytes: number | null;
+  disk_total_bytes: number | null;
+  net_rx_total_bytes: number | null;
+  net_tx_total_bytes: number | null;
+  metrics_at: number | null;
+
+  // Health signals.
+  load1: number | null;
+  load5: number | null;
+  load15: number | null;
+  mem_pressure: string | null;
+  swap_used_bytes: number | null;
+  swap_total_bytes: number | null;
+  thermal: string | null;
+  low_power: number | null;
+  disk_read_bps: number | null;
+  disk_write_bps: number | null;
+  wifi_rssi: number | null;
+  health_at: number | null;
+
   updated_at: number;
 }
 
