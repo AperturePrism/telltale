@@ -3,9 +3,11 @@ export interface Env {
   HUB: DurableObjectNamespace;
   ASSETS: Fetcher;
   ARCHIVE: R2Bucket;
+  STORE: DurableObjectNamespace<import('./store').Store>;
   TZ_NAME: string;
   SETUP_TOKEN?: string;
   ENABLE_BACKFILL?: string;
+  MIGRATION_TOKEN?: string;
   PUBLIC_URL?: string;
 }
 

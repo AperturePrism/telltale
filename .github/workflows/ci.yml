@@ -69,8 +69,15 @@ jobs:
           tail -50 /tmp/wrangler.log
           exit 1
 
-      - name: Apply schema
-        run: npx wrangler d1 execute telltale --local --file=./schema.sql
+      - name: Check generated schema is current
+        # schema-sql.ts is generated from schema.sql; a stale copy means the
+        # object store would create tables that do not match the SQL files.
+        run: |
+          node scripts/gen-schema-sql.mjs
+          git diff --exit-code src/schema-sql.ts || {
+            echo "::error::src/schema-sql.ts is out of date — run node scripts/gen-schema-sql.mjs"
+            exit 1
+          }
 
       - name: End-to-end tests
         run: node ../scripts/e2e.mjs http://localhost:8787

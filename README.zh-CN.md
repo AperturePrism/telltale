@@ -7,7 +7,7 @@ Telltale 显示你此刻真正在做什么——正在听的歌、眼前开着�
 ```
 ┌──────────────┐   Ed25519 签名 HTTPS   ┌─────────────────────────┐
 │ Mac 客户端    │ ─────────────────────► │ Cloudflare Worker       │
-│ SwiftUI      │      POST /api/ingest  │  ├ D1    热数据          │
+│ SwiftUI      │      POST /api/ingest  │  ├ DO    状态库          │
 │ 菜单栏常驻    │                        │  ├ R2    每日归档        │
 └──────────────┘                        │  └ DO    WebSocket 广播  │
                                         └─────────────────────────┘
@@ -37,7 +37,7 @@ Telltale 显示你此刻真正在做什么——正在听的歌、眼前开着�
 
 **暴露面在源头就收窄了。** 浏览器只报域名不报 URL，终端只报进程名不报命令行。详细数据只进归档，公开页面看不到。
 
-**D1 是查询数据库，不是数据仓库。** 采样增长很快，所以结束的日子会归档到 R2 再从 D1 删掉。这是这个项目能一直待在 Cloudflare 免费额度里的原因。
+**一个对象装着整个数据库。** 所有表都在一个 Durable Object 的 SQLite 里。这样才有真正的事务——配对码只能被消费一次，一次状态切换的三行写入要么全成要么全不成——而且每次查询不用走网络。结束的日子归档到 R2 再从对象里删掉，所以它一直很小。
 
 ## 目录结构
 
@@ -45,7 +45,9 @@ Telltale 显示你此刻真正在做什么——正在听的歌、眼前开着�
 server/            Cloudflare Worker
   src/index.ts       路由、签名校验、历史聚合
   src/hub.ts         Durable Object：WebSocket 广播
-  src/db.ts          D1 访问
+  src/store.ts       装着 SQLite 数据库的 Durable Object
+  src/d1-shim.ts     把对象存储包装成 D1 接口
+  src/db.ts          查询层（SQL 不变，底层换成对象）
   src/db-v2.ts       应用时长、指标、手动状态、事件
   src/archive.ts     每日 R2 归档
   src/auth.ts        密码哈希与会话
@@ -75,23 +77,11 @@ scripts/           部署、构建、安装、测试
 ```bash
 cd server
 npm install
-
-# 真实配置不入库，因为它带了数据库 ID
-cp wrangler.example.jsonc wrangler.jsonc
-
-# 建库
-npx wrangler d1 create telltale
-npx wrangler r2 bucket create telltale-archive
-```
-
-把输出的 `database_id` 填进 `wrangler.jsonc`，然后：
-
-```bash
-npx wrangler d1 execute telltale --remote --file=./schema.sql
 npx wrangler deploy
 ```
 
-或者直接跑 `./scripts/deploy.sh`，它会做完上面所有事，并把 ID 自动写回配置。
+不用建库：Durable Object 第一次被访问时自己建表。R2 桶可以手动建，也可以直接跑
+`./scripts/deploy.sh` 让它自动创建。
 
 第一次访问 Worker 的域名会进入初始化页面，创建管理员账号。
 

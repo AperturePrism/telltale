@@ -10,9 +10,9 @@ nothing to run.
 ```
 ┌──────────────┐   Ed25519-signed HTTPS   ┌─────────────────────────┐
 │ Mac client   │ ───────────────────────► │ Cloudflare Worker       │
-│ SwiftUI      │      POST /api/ingest    │  ├ D1    (hot data)     │
+│ SwiftUI      │      POST /api/ingest    │  ├ Store (SQLite, state)│
 │ menu bar     │                          │  ├ R2    (daily archive)│
-└──────────────┘                          │  └ DO    (WebSocket)    │
+└──────────────┘                          │  └ Hub   (WebSocket)    │
                                           └─────────────────────────┘
                                                       │ WebSocket
                                                       ▼
@@ -54,9 +54,11 @@ the state actually changes. A laptop that is online all day is one row.
 URL. Terminal context reports a process name, not a command line. The detailed
 data lives in the archive; the public page only ever sees the summary.
 
-**D1 is a query database, not a warehouse.** Samples accumulate fast, so
-finished days are archived to R2 and pruned from D1. This is what keeps the
-project inside Cloudflare's free tier indefinitely.
+**One object holds the database.** All tables live in a single Durable Object
+backed by SQLite. That gives real transactions (a pair code is consumed exactly
+once, a state change writes three rows atomically) and no network hop per query
+— neither of which object storage could provide. Finished days are archived to
+R2 and pruned, so the object stays small.
 
 ## Layout
 
@@ -64,7 +66,9 @@ project inside Cloudflare's free tier indefinitely.
 server/            Cloudflare Worker
   src/index.ts       routes, signature verification, history aggregation
   src/hub.ts         Durable Object: WebSocket fan-out
-  src/db.ts          D1 access
+  src/store.ts       Durable Object holding the SQLite database
+  src/d1-shim.ts     D1-shaped facade over the object store
+  src/db.ts          query layer (unchanged SQL, object-backed)
   src/db-v2.ts       app usage, metrics, manual status, events
   src/archive.ts     daily R2 archive
   src/auth.ts        password hashing and sessions
@@ -94,24 +98,11 @@ scripts/           deploy, build, install, tests
 ```bash
 cd server
 npm install
-
-# The real config is gitignored because it holds a live database id.
-cp wrangler.example.jsonc wrangler.jsonc
-
-# Create the databases
-npx wrangler d1 create telltale
-npx wrangler r2 bucket create telltale-archive
-```
-
-Put the printed `database_id` into `wrangler.jsonc`, then:
-
-```bash
-npx wrangler d1 execute telltale --remote --file=./schema.sql
 npx wrangler deploy
 ```
 
-Or run `./scripts/deploy.sh`, which does all of the above and writes the id
-back into the config for you.
+Nothing to provision: the Durable Object creates its own schema on first use,
+and the R2 bucket is created by `./scripts/deploy.sh` if you prefer one command.
 
 First visit to your worker's URL opens the setup screen for the admin account.
 

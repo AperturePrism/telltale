@@ -8,13 +8,6 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "telltale",
-      "database_id": "REPLACE_WITH_YOUR_DATABASE_ID"
-    }
-  ],
   "r2_buckets": [
     {
       "binding": "ARCHIVE",
@@ -26,6 +19,10 @@
       {
         "name": "HUB",
         "class_name": "Hub"
+      },
+      {
+        "name": "STORE",
+        "class_name": "Store"
       }
     ]
   },
@@ -33,6 +30,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["Hub"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["Store"]
     }
   ],
   "observability": {

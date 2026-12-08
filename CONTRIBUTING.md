@@ -32,10 +32,10 @@ cd client-mac && swift build
 ## Running the tests
 
 ```bash
-# End-to-end suite. Needs a running dev server and an empty local database.
+# End-to-end suite. Needs a running dev server; the object store creates its
+# own schema, so there is nothing to provision.
 cd server
 npx wrangler dev --local --port 8787 &
-npx wrangler d1 execute telltale --local --file=./schema.sql
 node ../scripts/e2e.mjs http://localhost:8787
 ```
 
@@ -99,12 +99,11 @@ adds full URLs or command lines to the public payload will be rejected, even
 behind a flag — the detailed data belongs in the archive, which is
 authenticated.
 
-### The D1 budget
+### The query budget
 
-D1's free tier counts **rows read**, not queries. The original version of this
-project exhausted a day's allowance in a few hours because one query did
-`JOIN (SELECT MAX(ts) ... GROUP BY device_id)` on an append-only table, once
-per heartbeat.
+Data lives in one Durable Object (`Store`) with SQLite inside. Its free
+allowance is 5M rows read and 100k rows written per day — generous, but it is a
+quota, not a guarantee.
 
 Before adding a query to a hot path (`/api/ingest`, `publicStatus`,
 `broadcastAll`), check what it scans:
@@ -113,9 +112,17 @@ Before adding a query to a hot path (`/api/ingest`, `publicStatus`,
 - Reading a table that grows with time is not, unless it is bounded.
 - `MAX(...)` over a growing table is never fine on a hot path.
 
+That last one is not hypothetical. An earlier version of this project did
+`JOIN (SELECT MAX(ts) ... GROUP BY device_id)` on the append-only `metrics`
+table once per heartbeat and exhausted a day's allowance in hours.
+
 Prefer the mirrored columns on `telemetry` (one row per device) over aggregating
-`metrics` or `events`. If you need historical aggregates, they belong in the
-archive path, which runs once a day.
+`metrics` or `events`. Historical aggregates belong in the archive path, which
+runs once a day.
+
+Each query is also one RPC into the object, so a loop of queries over devices
+costs N round trips. Batch by loading all rows once — `allTelemetry()` and
+friends exist for that reason.
 
 ### The status cache
 
@@ -175,13 +182,19 @@ Include:
 
 ### Schema changes
 
-`schema.sql` is applied with `CREATE ... IF NOT EXISTS`, so it doubles as the
-migration path. If you add a column to an existing table, that does not work —
-SQLite has no `ADD COLUMN IF NOT EXISTS`. In that case:
+`schema.sql` is the single source of truth. `src/schema-sql.ts` is generated from
+it and applied by the object store on first use, so after editing the schema run:
 
-1. Add the column to `schema.sql` so fresh installs get it.
-2. Add the same `ALTER TABLE` to a dated file under `server/migrations/`.
-3. Note in the PR that existing installs need to run it.
+```bash
+cd server && node scripts/gen-schema-sql.mjs
+```
+
+The statement list uses `CREATE ... IF NOT EXISTS`, which only helps a fresh
+install. SQLite has no `ADD COLUMN IF NOT EXISTS`, so adding a column needs:
+
+1. The column in `schema.sql` and the regenerated `schema-sql.ts`.
+2. A versioned `ALTER TABLE` under `server/migrations/` for existing objects.
+3. A note in the PR that a deployed instance needs that ALTER applied.
 
 ## Reporting bugs
 

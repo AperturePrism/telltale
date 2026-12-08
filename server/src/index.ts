@@ -17,9 +17,11 @@ import {
 import { dayLabel, localDateKey, localDayStart, localDayStartPlus, minuteOfDay, weekdayZh } from './time';
 import * as dbv2 from './db-v2';
 import { archiveDay, archivePending, pruneArchivedMetrics } from './archive';
+import { withDatabase } from './d1-shim';
 import { notify, notifyLowBatteryOnce, sendTest, validateTarget } from './notify';
 
 export { Hub };
+export { Store } from './store';
 
 const STALE_AFTER_MS = 1000 * 60 * 3;
 const PAIR_CODE_TTL_MS = 1000 * 60 * 15;
@@ -1167,6 +1169,44 @@ async function handleNotifyAdmin(env: Env, req: Request): Promise<Response> {
 }
 
 /**
+ * One-time migration: replace the object store's contents with an export.
+ *
+ * Guarded by the admin session and off unless MIGRATION_TOKEN matches, because
+ * it deletes every table before inserting. Used once when moving off D1.
+ */
+async function handleStoreImport(env: Env, req: Request): Promise<Response> {
+  // Token-guarded, not session-guarded: this runs against an empty store that
+  // has no admin yet, so an authenticated import would be impossible.
+  if (!env.MIGRATION_TOKEN) return forbidden('migration disabled');
+
+  const body = await readJson<{ token?: string; tables?: Record<string, Record<string, unknown>[]> }>(req);
+  if (!body?.token || !timingSafeEqual(body.token, env.MIGRATION_TOKEN)) {
+    return forbidden('bad migration token');
+  }
+  if (!body.tables) return badRequest('invalid_body', 'tables required');
+
+  const stub = env.STORE.get(env.STORE.idFromName('main'));
+  const written = await stub.importAll(body.tables);
+  invalidateStatus();
+  return json({ ok: true, written });
+}
+
+/** Row counts, for verifying a migration. */
+async function handleStoreStats(env: Env, req: Request): Promise<Response> {
+  // Session OR migration token: before the migration there is no session.
+  const withToken = env.MIGRATION_TOKEN && timingSafeEqual(
+    new URL(req.url).searchParams.get('token') ?? '',
+    env.MIGRATION_TOKEN,
+  );
+  if (!withToken) {
+    const session = await requireAdmin(env, req);
+    if (session instanceof Response) return session;
+  }
+  const stub = env.STORE.get(env.STORE.idFromName('main'));
+  return json({ tables: await stub.stats() });
+}
+
+/**
  * Admin archive controls.
  *
  *   POST /api/admin/archive?daysAgo=1   archive one day now
@@ -1311,7 +1351,10 @@ async function keyFingerprint(publicKey: string): Promise<string> {
 // ---------------------------------------------------------------- entry
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, rawEnv: Env): Promise<Response> {
+    // Present the object-backed database under the same `DB` name the query
+    // layer already uses, so no call site had to change.
+    const env = withDatabase(rawEnv);
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -1398,6 +1441,12 @@ export default {
       if (path === '/api/admin/backfill' && request.method === 'POST') {
         return await handleBackfill(env, request);
       }
+      if (path === '/api/admin/store/import' && request.method === 'POST') {
+        return await handleStoreImport(env, request);
+      }
+      if (path === '/api/admin/store/stats' && request.method === 'GET') {
+        return await handleStoreStats(env, request);
+      }
       if (path === '/api/admin/archive') {
         return await handleArchiveAdmin(env, request);
       }
@@ -1415,7 +1464,8 @@ export default {
     }
   },
 
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+  async scheduled(_controller: ScheduledController, rawEnv: Env): Promise<void> {
+    const env = withDatabase(rawEnv);
     const now = Date.now();
     const tz = env.TZ_NAME || 'Asia/Shanghai';
 

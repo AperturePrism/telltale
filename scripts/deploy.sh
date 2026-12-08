@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# One-shot deploy: create the D1 database if needed, apply the schema, deploy.
+# One-shot deploy: create the R2 archive bucket if needed, then deploy.
 #
 #   ./scripts/deploy.sh
 #
 # Requires Cloudflare auth. Either:
 #   • `npx wrangler login` has been run, or
-#   • CLOUDFLARE_API_TOKEN is exported (Workers Scripts:Edit + D1:Edit)
+#   • CLOUDFLARE_API_TOKEN is exported (Workers Scripts:Edit + Workers R2:Edit)
 #
-# Safe to re-run: it reuses an existing database and only applies
-# `CREATE TABLE IF NOT EXISTS` statements.
+# Safe to re-run: it reuses an existing bucket.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -65,7 +64,7 @@ not authenticated. Pick one:
   1) API token (recommended, works non-interactively)
      - https://dash.cloudflare.com/profile/api-tokens
      - Create Token -> "Edit Cloudflare Workers" template
-     - add permission: Account -> D1 -> Edit
+     - add permission: Account -> Workers R2 Storage -> Edit
      - save it, then:
          echo 'YOUR_TOKEN' > ~/.devmon-cf-token && chmod 600 ~/.devmon-cf-token
          ./scripts/deploy.sh
@@ -76,38 +75,17 @@ MSG
   exit 1
 fi
 
-# ---------------------------------------------------------------- D1
+# ---------------------------------------------------------------- R2
 
-DB_NAME="devmon"
-EXISTING_ID="$(npx wrangler d1 list --json 2>/dev/null | node "$ROOT/scripts/d1-id.mjs" list)"
-
-if [[ -n "$EXISTING_ID" ]]; then
-  echo "==> reusing D1 database $DB_NAME ($EXISTING_ID)"
-  DB_ID="$EXISTING_ID"
+# The object store (Durable Object SQLite) needs no provisioning: its schema is
+# applied on first use. Only the archive bucket has to exist.
+BUCKET="${ARCHIVE_BUCKET:-devmon-archive}"
+if npx wrangler r2 bucket list 2>/dev/null | grep -qE "name:\s*$BUCKET\b"; then
+  echo "==> reusing R2 bucket $BUCKET"
 else
-  echo "==> creating D1 database $DB_NAME"
-  OUT="$(npx wrangler d1 create "$DB_NAME" 2>&1)"
-  echo "$OUT" | sed 's/^/    /'
-  # wrangler prints either 32 hex chars or a dashed UUID, depending on version.
-  # The API wants the dashed form, so normalise to it.
-  RAW="$(echo "$OUT" \
-    | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32}' \
-    | head -1 || true)"
-  if [[ -z "$RAW" ]]; then
-    echo "could not parse database_id from output" >&2
-    exit 1
-  fi
-  RAW="${RAW//-/}"
-  DB_ID="${RAW:0:8}-${RAW:8:4}-${RAW:12:4}-${RAW:16:4}-${RAW:20:12}"
+  echo "==> creating R2 bucket $BUCKET"
+  npx wrangler r2 bucket create "$BUCKET" 2>&1 | sed 's/^/    /'
 fi
-
-# Keep wrangler.jsonc in sync with the real id.
-node "$ROOT/scripts/d1-id.mjs" set "$DB_ID"
-
-# ---------------------------------------------------------------- schema
-
-echo "==> applying schema"
-npx wrangler d1 execute "$DB_NAME" --remote --file=./schema.sql 2>&1 | tail -3
 
 # ---------------------------------------------------------------- deploy
 
