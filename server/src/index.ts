@@ -1378,14 +1378,17 @@ export default {
     const DAY = 86_400_000;
     // Move finished days to R2 before trimming D1. Order matters: the archive
     // is the copy of record, so nothing is deleted until it is written.
-    let archived: Awaited<ReturnType<typeof archivePending>> = [];
+    let archiveOk = true;
     try {
-      archived = await archivePending(env, { keepDays: 30, maxDays: 2 });
+      await archivePending(env, { keepDays: 30, maxDays: 2 });
     } catch (err) {
-      console.error('archive failed', err);
+      // If the archive did not run, do NOT prune: the archive is the copy of
+      // record, and deleting D1 rows first would lose them permanently.
+      archiveOk = false;
+      console.error('archive failed, skipping metrics prune', err);
     }
 
-    const prunedMetrics = await pruneArchivedMetrics(env, now - 30 * DAY);
+    const prunedMetrics = archiveOk ? await pruneArchivedMetrics(env, now - 30 * DAY) : 0;
     const prunedSegments = await dbv2.pruneSegments(env, now - 365 * DAY);
     const prunedUsage = await dbv2.pruneAppUsage(
       env,

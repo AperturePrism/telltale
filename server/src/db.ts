@@ -174,12 +174,8 @@ export async function upsertTelemetry(
       t.ctxTerminal ?? null,
       hasContext ? t.now : null,
       t.now,
-      // Four copies, one per CASE above — positional `?` fills them in order.
-      t.contextAuthoritative ? 1 : 0,
-      t.contextAuthoritative ? 1 : 0,
-      t.contextAuthoritative ? 1 : 0,
-      t.contextAuthoritative ? 1 : 0,
-      // Mirrored metrics (null when this heartbeat carried no sample).
+      // Mirrored metrics. These fill VALUES slots 12-25, in the same order the
+      // columns are declared above — they must come before the CASE flags.
       t.metrics?.cpuPct ?? null,
       t.metrics?.memPct ?? null,
       t.metrics?.diskPct ?? null,
@@ -194,6 +190,13 @@ export async function upsertTelemetry(
       t.metrics?.netRxTotalBytes ?? null,
       t.metrics?.netTxTotalBytes ?? null,
       t.metrics?.at ?? null,
+      // Four copies, one per CASE in the SET clause. Positional `?` numbers
+      // them in SQL-text order, and those CASEs come after VALUES — so these
+      // belong at the very end, not in the middle of the metrics block.
+      t.contextAuthoritative ? 1 : 0,
+      t.contextAuthoritative ? 1 : 0,
+      t.contextAuthoritative ? 1 : 0,
+      t.contextAuthoritative ? 1 : 0,
     )
     .run();
 }

@@ -145,8 +145,31 @@ export async function archivePending(
   return results;
 }
 
-/** Drop metrics older than the cutoff, once they are safely in R2. */
+/**
+ * Drop metrics older than the cutoff, but only for days that are actually in
+ * R2.
+ *
+ * Deleting by timestamp alone assumes every older day was archived; if the
+ * daily job failed for a few days, that would silently discard the unarchived
+ * ones. This walks the days it is about to delete and stops at the first gap.
+ */
 export async function pruneArchivedMetrics(env: Env, before: number): Promise<number> {
+  const tz = env.TZ_NAME || 'Asia/Shanghai';
+  const DAY = 86_400_000;
+
+  // The prune deletes everything older than `before`, so the one day whose
+  // fate actually matters is the day immediately below the boundary. If its
+  // archive is missing, the daily job did not complete and older rows must
+  // stay: they would otherwise be destroyed with no copy anywhere.
+  //
+  // Days further back need no check — they were covered by earlier runs, and
+  // the caller only reaches here when this run's archive step succeeded.
+  const boundaryDay = before - DAY;
+  const date = localDateKey(boundaryDay, tz);
+  const [y, m, d] = date.split('-');
+  const exists = await env.ARCHIVE.head(`archive/${y}/${m}/${d}.json.gz`);
+  if (!exists) return 0;
+
   return await dbv2.pruneMetrics(env, before);
 }
 

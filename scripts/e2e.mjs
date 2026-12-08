@@ -121,7 +121,28 @@ async function main() {
   ok(r.status === 403, 'pair code is single-use');
 
   console.log('\ningest');
-  r = await signedPost('/api/ingest', { state: 'online', battery: { level: 87, charging: true }, using: true, appName: 'Xcode' }, keyPair, deviceId);
+  // Distinctive values so a column/bind misalignment cannot pass silently.
+  const metrics = {
+    cpuPct: 42.5,
+    memPct: 63.25,
+    diskPct: 51.5,
+    netRxBps: 12345,
+    netTxBps: 6789,
+    uptimeSec: 86400,
+    cpuCores: 10,
+    memUsedBytes: 21474836480,
+    memTotalBytes: 34359738368,
+    diskUsedBytes: 274877906944,
+    diskTotalBytes: 494384795648,
+    netRxTotalBytes: 111111,
+    netTxTotalBytes: 222222,
+  };
+  r = await signedPost(
+    '/api/ingest',
+    { state: 'online', battery: { level: 87, charging: true }, using: true, appName: 'Xcode', metrics },
+    keyPair,
+    deviceId,
+  );
   ok(r.status === 200 && r.body?.changed === true, 'first ingest records transition', `got ${r.status} ${JSON.stringify(r.body)}`);
 
   r = await signedPost('/api/ingest', { state: 'online', battery: { level: 86, charging: true }, using: true, appName: 'Xcode' }, keyPair, deviceId);
@@ -148,6 +169,20 @@ async function main() {
   ok(r.body?.onlineCount >= 1, 'online count includes test device', String(r.body?.onlineCount));
   ok(mine?.battery?.level === 86, 'battery reported', JSON.stringify(mine?.battery));
   ok(mine?.using === true && mine?.appName === 'Xcode', 'foreground app reported', JSON.stringify([mine?.using, mine?.appName]));
+
+  // The mirrored metrics are written by one upsert with a long bind list; a
+  // shifted parameter shows up here as plausible-looking wrong numbers rather
+  // than an error, so assert every field.
+  const m = mine?.metrics ?? {};
+  const expect = {
+    cpu: 42.5, mem: 63.25, disk: 51.5,
+    netRx: 12345, netTx: 6789, uptimeSec: 86400,
+    cpuCores: 10, memUsed: 21474836480, memTotal: 34359738368,
+    diskUsed: 274877906944, diskTotal: 494384795648,
+  };
+  const wrong = Object.entries(expect).filter(([k, v]) => m[k] !== v);
+  ok(wrong.length === 0, 'mirrored metrics match what was sent',
+    wrong.map(([k, v]) => `${k}: want ${v}, got ${m[k]}`).join('; '));
 
   r = await req('/api/status/history?range=7d');
   ok(r.status === 200 && r.body?.days?.length === 7, 'history has 7 days');
